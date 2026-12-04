@@ -70,5 +70,6 @@ export const PRIVATE_PATHS = [
   "/profile",
   "/alert",
   "/fan-club",
+  "/games",
   COMMUNITY_ROUTE,
 ];
