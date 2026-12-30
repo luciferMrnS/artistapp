@@ -105,3 +105,33 @@ on it as the primary keep-alive.
 **Backup 2: browser self-ping** (`src/components/SelfKeepAlive.tsx`) fetches
 `/api/health` every 10 min from any open tab, even hidden ones. Only helps while
 someone has the site open.
+
+## Weekly SEO review draft
+
+`.github/workflows/weekly-seo-review.yml` runs weekly (and can be started
+manually from GitHub Actions). It reads Search Console's aggregate web totals
+for two consecutive 28-day periods and creates or updates a weekly GitHub issue
+with a metadata draft for review. It does not request search queries or
+page-level rows, change site files, or publish anything. The repository is
+public, so the issue contains only site-wide aggregate metrics and metadata
+already visible on the public landing page. The reporting window ends three
+days before the run to allow Search Console data to finish processing.
+
+One-time setup:
+
+1. In Google Cloud, enable the Search Console API and create a service account.
+   Add that account to the verified Search Console property with read-only
+   access.
+2. In GitHub **Settings > Secrets and variables > Actions**, add the
+   `GSC_SERVICE_ACCOUNT_JSON` secret with the service account JSON.
+3. Add repository variables `GSC_SITE_URL` (the Search Console property URL,
+   or `sc-domain:example.com`) and `SEO_SITE_URL` (the public HTTPS site origin,
+   such as `https://www.example.com`).
+4. Run **Weekly SEO review draft** once from the Actions tab to verify the
+   configuration. Review the generated issue and make any approved site change
+   through a pull request.
+
+Keep the service-account JSON in GitHub Secrets only; do not commit it or paste
+it into an issue. The scheduled job needs the default `GITHUB_TOKEN` issue-write
+permission to create/update the review issue. SEO changes and search rankings
+are not guaranteed by this automation.
