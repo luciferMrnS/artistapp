@@ -1,10 +1,7 @@
-import { createSign } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const SEARCH_ANALYTICS_SCOPE =
-  "https://www.googleapis.com/auth/webmasters.readonly";
 const SEARCH_CONSOLE_API =
   "https://www.googleapis.com/webmasters/v3/sites";
 const GITHUB_API_VERSION = "2022-11-28";
@@ -48,57 +45,46 @@ export function buildAggregatePayload(range) {
   };
 }
 
-function encodeBase64Url(value) {
-  return Buffer.from(value).toString("base64url");
+export function buildRefreshPayload({ clientId, clientSecret, refreshToken }) {
+  return {
+    client_id: clientId,
+    client_secret: clientSecret,
+    refresh_token: refreshToken,
+    grant_type: "refresh_token",
+  };
 }
 
-async function getAccessToken(credentials) {
-  let serviceAccount;
-  try {
-    serviceAccount = JSON.parse(credentials);
-  } catch {
-    throw new Error("GSC_SERVICE_ACCOUNT_JSON must contain valid JSON.");
-  }
-
-  if (!serviceAccount.client_email || !serviceAccount.private_key) {
+async function getAccessToken({ clientId, clientSecret, refreshToken }) {
+  if (!clientId || !clientSecret || !refreshToken) {
     throw new Error(
-      "GSC_SERVICE_ACCOUNT_JSON must include client_email and private_key."
+      "Set GSC_OAUTH_CLIENT_ID, GSC_OAUTH_CLIENT_SECRET, and GSC_OAUTH_REFRESH_TOKEN."
     );
   }
-
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const header = encodeBase64Url(
-    JSON.stringify({ alg: "RS256", typ: "JWT" })
-  );
-  const claims = encodeBase64Url(
-    JSON.stringify({
-      iss: serviceAccount.client_email,
-      scope: SEARCH_ANALYTICS_SCOPE,
-      aud: TOKEN_URL,
-      iat: issuedAt,
-      exp: issuedAt + 3600,
-    })
-  );
-  const signingInput = `${header}.${claims}`;
-  const signer = createSign("RSA-SHA256");
-  signer.update(signingInput);
-  const assertion = `${signingInput}.${signer.sign(
-    serviceAccount.private_key,
-    "base64url"
-  )}`;
-
   const response = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }),
+    body: new URLSearchParams(
+      buildRefreshPayload({ clientId, clientSecret, refreshToken })
+    ),
     signal: AbortSignal.timeout(20_000),
   });
 
   if (!response.ok) {
-    throw new Error(`Google OAuth token request failed (${response.status}).`);
+    let errorCode = "";
+    try {
+      const errorResponse = await response.json();
+      if (
+        typeof errorResponse.error === "string" &&
+        /^[a-z_]+$/.test(errorResponse.error)
+      ) {
+        errorCode = `: ${errorResponse.error}`;
+      }
+    } catch {
+      // The HTTP status remains useful when the response isn't JSON.
+    }
+    throw new Error(
+      `Google OAuth token refresh failed (${response.status}${errorCode}).`
+    );
   }
 
   const tokenResponse = await response.json();
@@ -322,15 +308,25 @@ async function upsertIssue(title, body, token, repository) {
 }
 
 async function main() {
-  const credentials = process.env.GSC_SERVICE_ACCOUNT_JSON;
+  const clientId = process.env.GSC_OAUTH_CLIENT_ID;
+  const clientSecret = process.env.GSC_OAUTH_CLIENT_SECRET;
+  const refreshToken = process.env.GSC_OAUTH_REFRESH_TOKEN;
   const property = process.env.GSC_SITE_URL;
   const siteUrlValue = process.env.SEO_SITE_URL;
   const githubToken = process.env.GITHUB_TOKEN;
   const repository = process.env.GITHUB_REPOSITORY;
 
-  if (!credentials || !property || !siteUrlValue || !githubToken || !repository) {
+  if (
+    !clientId ||
+    !clientSecret ||
+    !refreshToken ||
+    !property ||
+    !siteUrlValue ||
+    !githubToken ||
+    !repository
+  ) {
     throw new Error(
-      "Set GSC_SERVICE_ACCOUNT_JSON, GSC_SITE_URL, SEO_SITE_URL, GITHUB_TOKEN, and GITHUB_REPOSITORY."
+      "Set GSC_OAUTH_CLIENT_ID, GSC_OAUTH_CLIENT_SECRET, GSC_OAUTH_REFRESH_TOKEN, GSC_SITE_URL, SEO_SITE_URL, GITHUB_TOKEN, and GITHUB_REPOSITORY."
     );
   }
   if (property.startsWith("sc-domain:")) {
@@ -345,7 +341,11 @@ async function main() {
 
   const siteUrl = requireHttpsUrl(siteUrlValue, "SEO_SITE_URL").origin;
   const ranges = getDateRanges();
-  const accessToken = await getAccessToken(credentials);
+  const accessToken = await getAccessToken({
+    clientId,
+    clientSecret,
+    refreshToken,
+  });
   const [current, previous, metadata] = await Promise.all([
     getAggregateMetrics(accessToken, property, ranges.current),
     getAggregateMetrics(accessToken, property, ranges.previous),

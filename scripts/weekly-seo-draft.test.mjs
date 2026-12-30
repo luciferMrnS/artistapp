@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildAggregatePayload,
+  buildRefreshPayload,
   getDateRanges,
 } from "./weekly-seo-draft.mjs";
 
@@ -25,6 +26,22 @@ test("Search Console request has no dimensions or query/page-level data", () => 
       endDate: "2024-12-31",
       type: "web",
       dataState: "final",
+    }
+  );
+});
+
+test("OAuth refresh uses client credentials and the saved refresh token", () => {
+  assert.deepEqual(
+    buildRefreshPayload({
+      clientId: "client-id",
+      clientSecret: "client-secret",
+      refreshToken: "refresh-token",
+    }),
+    {
+      client_id: "client-id",
+      client_secret: "client-secret",
+      refresh_token: "refresh-token",
+      grant_type: "refresh_token",
     }
   );
 });

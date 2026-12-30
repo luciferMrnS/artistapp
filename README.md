@@ -119,19 +119,33 @@ days before the run to allow Search Console data to finish processing.
 
 One-time setup:
 
-1. In Google Cloud, enable the Search Console API and create a service account.
-   Add that account to the verified Search Console property with read-only
-   access.
-2. In GitHub **Settings > Secrets and variables > Actions**, add the
-   `GSC_SERVICE_ACCOUNT_JSON` secret with the service account JSON.
-3. Add repository variables `GSC_SITE_URL` (the Search Console property URL,
-   or `sc-domain:example.com`) and `SEO_SITE_URL` (the public HTTPS site origin,
-   such as `https://www.example.com`).
-4. Run **Weekly SEO review draft** once from the Actions tab to verify the
-   configuration. Review the generated issue and make any approved site change
-   through a pull request.
+1. In Google Cloud, enable the Search Console API and configure the OAuth
+   consent screen for your Google account. Create an OAuth client ID of type
+   **Web application** and add
+   `https://developers.google.com/oauthplayground` as an authorized redirect URI.
+   Publish the consent screen to **Production** so refresh tokens don't expire
+   after seven days in Testing mode.
+2. Open [OAuth 2.0 Playground](https://developers.google.com/oauthplayground).
+   In its settings, enable **Use your own OAuth credentials** and enter the
+   OAuth client ID and client secret. In step 1, request
+   `https://www.googleapis.com/auth/webmasters.readonly` and authorize with the
+   Google account that owns the Search Console property. In step 2, exchange
+   the code and copy the returned refresh token.
+3. In GitHub **Settings > Secrets and variables > Actions**, add secrets
+   `GSC_OAUTH_CLIENT_ID`, `GSC_OAUTH_CLIENT_SECRET`, and
+   `GSC_OAUTH_REFRESH_TOKEN`. Never commit or paste these credentials into an
+   issue or chat.
+4. Set repository variable `GSC_SITE_URL` to the exact Search Console property
+   URL, including its trailing slash. For this site it is
+   `https://www.kendrickdavid.com/`. Set `SEO_SITE_URL` to the public HTTPS
+   origin, `https://www.kendrickdavid.com`.
+5. Run **Weekly SEO review draft** once from the Actions tab. Review the
+   generated issue and make any approved site change through a pull request.
 
-Keep the service-account JSON in GitHub Secrets only; do not commit it or paste
-it into an issue. The scheduled job needs the default `GITHUB_TOKEN` issue-write
-permission to create/update the review issue. SEO changes and search rankings
-are not guaranteed by this automation.
+Delete the obsolete `GSC_SERVICE_ACCOUNT_JSON` secret and revoke any service
+account key created for the previous setup.
+
+The OAuth refresh token is read-only for Search Console. The scheduled job
+also needs the default `GITHUB_TOKEN` issue-write permission to create/update
+the review issue. SEO changes and search rankings are not guaranteed by this
+automation.
